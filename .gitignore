@@ -1,0 +1,19 @@
+# Local files and secrets
+.env
+.env.*
+!.env.example
+*.tfstate
+*.tfstate.*
+authsettingsV2-*.json
+app-role-assignment.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# Logs, archives and test files
+*.log
+*.zip
+*.pdf

@@ -1,0 +1,12 @@
+fastapi
+uvicorn[standard]
+pydantic
+pydantic-settings
+python-multipart
+httpx
+python-dotenv
+azure-identity
+azure-storage-blob
+sqlalchemy
+pyodbc
+alembic
