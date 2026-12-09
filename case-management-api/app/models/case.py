@@ -58,3 +58,8 @@ class Case(Base):
         back_populates="case",
         cascade="all, delete-orphan",
     )
+
+    approval_requests: Mapped[list["ApprovalRequest"]] = relationship(
+        back_populates="case",
+        cascade="all, delete-orphan",
+    )

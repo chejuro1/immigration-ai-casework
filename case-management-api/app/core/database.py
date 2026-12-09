@@ -6,7 +6,7 @@ import logging
 
 import pyodbc
 
-from azure.identity import DefaultAzureCredential
+from azure.identity import AzureCliCredential, DefaultAzureCredential
 from sqlalchemy import create_engine
 from sqlalchemy.engine import URL
 from sqlalchemy.orm import sessionmaker, declarative_base
@@ -32,7 +32,10 @@ SQL_SCOPE = "https://database.windows.net/.default"
 # Azure App Service:
 #   Uses the system-assigned Managed Identity.
 #
-credential = DefaultAzureCredential()
+if os.getenv("WEBSITE_INSTANCE_ID"):
+    credential = DefaultAzureCredential()
+else:
+    credential = AzureCliCredential()
 
 # ============================================================
 # 3. ODBC connection configuration

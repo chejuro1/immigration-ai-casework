@@ -9,8 +9,8 @@ def authorize_case_access(
     db: Session,
     case_number: str,
     current_user: CurrentUser,
+    additional_roles: tuple[str, ...] = (),
 ):
-    # Find the requested case.
     case = (
         db.query(Case)
         .filter(Case.case_number == case_number)
@@ -23,21 +23,21 @@ def authorize_case_access(
             detail="Case not found",
         )
 
-    # Administrators can access all cases.
     if "Administrator" in current_user.roles:
         return case
 
-    # Only assigned case workers and viewers can proceed.
-    if not (
-        "CaseWorker" in current_user.roles
-        or "Viewer" in current_user.roles
-    ):
+    allowed_roles = {
+        "CaseWorker",
+        "Viewer",
+        *additional_roles,
+    }
+
+    if not allowed_roles.intersection(current_user.roles):
         raise HTTPException(
             status_code=403,
             detail="Insufficient application role",
         )
 
-    # Check the user's individual case assignment.
     assignment = (
         db.query(CaseUserAssignment)
         .filter(
