@@ -29,3 +29,6 @@ __pycache__/
 **/.terraform/
 *.tfvars
 *.tfvars.json
+
+# Local security file backup
+*.bak
