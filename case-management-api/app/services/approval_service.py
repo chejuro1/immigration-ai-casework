@@ -1,3 +1,4 @@
+
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -26,6 +27,7 @@ class ApprovalService:
         if not (
             "CaseWorker" in current_user.roles
             or "Administrator" in current_user.roles
+            or "ApprovalRequesterAgent" in current_user.roles
         ):
             raise HTTPException(
                 status_code=403,
@@ -36,6 +38,7 @@ class ApprovalService:
             self.db,
             case_number,
             current_user,
+            additional_roles=("ApprovalRequesterAgent",),
         )
 
         return self.repository.create(
@@ -60,10 +63,13 @@ class ApprovalService:
             )
 
         authorize_case_access(
-          self.db,
-         approval.case.case_number,
-         current_user,
-         additional_roles=("ApprovalApprover",),
+            self.db,
+            approval.case.case_number,
+            current_user,
+            additional_roles=(
+                "ApprovalApprover",
+                "ApprovalRequesterAgent",
+            ),
         )
 
         return approval
@@ -90,11 +96,12 @@ class ApprovalService:
             )
 
         authorize_case_access(
-          self.db,
-          approval.case.case_number,
-          current_user,
-          additional_roles=("ApprovalApprover",),
-       )
+            self.db,
+            approval.case.case_number,
+            current_user,
+            additional_roles=("ApprovalApprover",),
+        )
+
         if approval.requested_by == current_user.user_id:
             raise HTTPException(
                 status_code=403,

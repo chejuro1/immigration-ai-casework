@@ -10,3 +10,4 @@ azure-storage-blob
 sqlalchemy
 pyodbc
 alembic
+PyJWT[crypto]

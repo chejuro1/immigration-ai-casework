@@ -17,3 +17,15 @@ __pycache__/
 *.log
 *.zip
 *.pdf
+
+# Azure diagnostic and configuration exports
+/app-roles.json
+/foundry-api-connection.json
+/case-management-api/authsettings-*.json
+/case-management-api/casework-agent-openapi.json
+/case-management-api/appservice-logs*/
+
+# Terraform local state, variables and downloaded dependencies
+**/.terraform/
+*.tfvars
+*.tfvars.json

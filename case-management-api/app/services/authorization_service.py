@@ -1,3 +1,4 @@
+
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
@@ -23,9 +24,21 @@ def authorize_case_access(
             detail="Case not found",
         )
 
+    # Administrators can access all cases.
     if "Administrator" in current_user.roles:
         return case
 
+    # Foundry managed identity:
+    # Allow access only when the calling operation explicitly
+    # permits ApprovalRequesterAgent.
+    # This bypasses human case assignment for approval requests only.
+    if (
+        "ApprovalRequesterAgent" in current_user.roles
+        and "ApprovalRequesterAgent" in additional_roles
+    ):
+        return case
+
+    # Human users must have an authorized role.
     allowed_roles = {
         "CaseWorker",
         "Viewer",
@@ -38,6 +51,7 @@ def authorize_case_access(
             detail="Insufficient application role",
         )
 
+    # Human users must be assigned to the case.
     assignment = (
         db.query(CaseUserAssignment)
         .filter(

@@ -1,6 +1,6 @@
 
-import os
 import logging
+import os
 from dataclasses import dataclass
 
 import jwt
@@ -31,9 +31,7 @@ if not API_AUDIENCE:
     raise RuntimeError("ENTRA_API_AUDIENCE environment variable is missing")
 
 
-ISSUER = (
-    f"https://login.microsoftonline.com/{TENANT_ID}/v2.0"
-)
+ISSUER = f"https://login.microsoftonline.com/{TENANT_ID}/v2.0"
 
 JWKS_URL = (
     f"https://login.microsoftonline.com/{TENANT_ID}/discovery/v2.0/keys"
@@ -56,6 +54,7 @@ bearer_scheme = HTTPBearer(auto_error=False)
 class CurrentUser:
     user_id: str
     roles: list[str]
+    claims: dict
 
 
 # ---------------------------------------------------------
@@ -77,7 +76,6 @@ def get_current_user(
     token = credentials.credentials
 
     try:
-
         # 2. Retrieve the signing key from Microsoft Entra JWKS
         signing_key = jwks_client.get_signing_key_from_jwt(token)
 
@@ -102,34 +100,13 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    except jwt.InvalidAudienceError as exc:
-
-        # Temporary diagnostic logging
-        try:
-            unverified_claims = jwt.decode(
-                token,
-                options={
-                    "verify_signature": False,
-                    "verify_aud": False,
-                    "verify_iss": False,
-                },
-            )
-
-            received_audience = unverified_claims.get("aud")
-
-        except jwt.PyJWTError:
-            received_audience = "Unable to decode audience"
-
-        logger.error(
-            "AUDIENCE DEBUG: expected=%r, received=%r, error=%s",
-            API_AUDIENCE,
-            received_audience,
-            exc,
-        )
+    except jwt.InvalidAudienceError:
+        logger.warning("Entra authentication failed: invalid audience")
 
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid token audience",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     except jwt.InvalidIssuerError:
@@ -138,6 +115,7 @@ def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid token issuer",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     except jwt.InvalidSignatureError:
@@ -146,6 +124,7 @@ def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid token signature",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     except jwt.PyJWTError as exc:
@@ -157,6 +136,7 @@ def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid access token",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     except Exception:
@@ -165,45 +145,42 @@ def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Unable to validate access token",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
-    # -----------------------------------------------------
     # 4. Extract authenticated user identity
-    # -----------------------------------------------------
-
     user_id = claims.get("oid") or claims.get("sub")
 
     if not user_id:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token does not contain a user identity",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
-    # -----------------------------------------------------
     # 5. Extract application roles
-    # -----------------------------------------------------
-
     roles = claims.get("roles", [])
 
-    if not isinstance(roles, list):
+    if not isinstance(roles, list) or not all(
+        isinstance(role, str) for role in roles
+    ):
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid roles claim",
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Invalid application roles claim",
         )
 
-    # -----------------------------------------------------
-    # 6. Return authenticated user
-    # -----------------------------------------------------
+    # 6. Safe diagnostic logging; never log the bearer token
+    logger.debug(
+        "JWT CLAIM DIAGNOSTICS: oid=%s, aud=%s, roles=%s, appid=%s",
+        claims.get("oid"),
+        claims.get("aud"),
+        roles,
+        claims.get("appid"),
+    )
 
-    current_user = CurrentUser(
+    # 7. Return authenticated user
+    return CurrentUser(
         user_id=user_id,
         roles=roles,
+        claims=claims,
     )
-
-    logger.info(
-        "Authenticated Entra user: %s; roles: %s",
-        user_id,
-        roles,
-    )
-
-    return current_user
