@@ -1,0 +1,7 @@
+
+azure-functions
+azure-servicebus
+azure-identity
+httpx
+azure-ai-projects>=2.3.0
+openai>=3.0.0
