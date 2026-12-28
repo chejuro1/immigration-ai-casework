@@ -69,6 +69,33 @@ class TestAssessmentServiceBusTrigger(unittest.TestCase):
         orchestrator.close.assert_called_once_with()
 
     @patch("function_app.AssessmentOrchestrator")
+    def test_cleanup_failure_does_not_mask_processing_failure(
+        self,
+        orchestrator_class,
+    ):
+        message = MagicMock()
+        message.get_body.return_value = b"synthetic message"
+
+        orchestrator = orchestrator_class.return_value
+
+        orchestrator.process_assessment.side_effect = RuntimeError(
+            "Original processing failure"
+        )
+
+        orchestrator.close.side_effect = RuntimeError(
+            "Synthetic cleanup failure"
+        )
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "Original processing failure",
+        ):
+            function_app.process_case_assessment_message(message)
+
+        orchestrator.process_assessment.assert_called_once()
+        orchestrator.close.assert_called_once_with()
+
+    @patch("function_app.AssessmentOrchestrator")
     def test_does_not_create_orchestrator_if_body_read_fails(
         self,
         orchestrator_class,

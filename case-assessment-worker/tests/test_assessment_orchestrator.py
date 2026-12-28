@@ -327,6 +327,48 @@ class TestAssessmentOrchestrator(unittest.TestCase):
         self.assertFalse(self.consumer.closed)
         self.assertFalse(self.foundry.closed)
 
+    def test_closes_consumer_when_foundry_cleanup_fails(self):
+        consumer = MagicMock()
+        foundry_client = MagicMock()
+
+        foundry_client.close.side_effect = RuntimeError(
+            "Synthetic Foundry cleanup failure"
+        )
+
+        orchestrator = AssessmentOrchestrator.__new__(
+            AssessmentOrchestrator
+        )
+        orchestrator._owns_foundry_client = True
+        orchestrator._owns_consumer = True
+        orchestrator.foundry_client = foundry_client
+        orchestrator.consumer = consumer
+
+        orchestrator.close()
+
+        foundry_client.close.assert_called_once_with()
+        consumer.close.assert_called_once_with()
+
+    def test_does_not_propagate_consumer_cleanup_failure(self):
+        consumer = MagicMock()
+        foundry_client = MagicMock()
+
+        consumer.close.side_effect = RuntimeError(
+            "Synthetic consumer cleanup failure"
+        )
+
+        orchestrator = AssessmentOrchestrator.__new__(
+            AssessmentOrchestrator
+        )
+        orchestrator._owns_foundry_client = True
+        orchestrator._owns_consumer = True
+        orchestrator.foundry_client = foundry_client
+        orchestrator.consumer = consumer
+
+        orchestrator.close()
+
+        foundry_client.close.assert_called_once_with()
+        consumer.close.assert_called_once_with()
+
 
 if __name__ == "__main__":
     unittest.main()

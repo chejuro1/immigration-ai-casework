@@ -348,10 +348,20 @@ class AssessmentOrchestrator:
         return documents
 
     def close(self) -> None:
-        """Close only the clients owned by this orchestrator."""
+        """Close owned clients independently without masking processing errors."""
 
         if self._owns_foundry_client and self.foundry_client is not None:
-            self.foundry_client.close()
+            try:
+                self.foundry_client.close()
+            except Exception:
+                logging.exception(
+                    "Failed to close the owned Foundry assessment client."
+                )
 
         if self._owns_consumer:
-            self.consumer.close()
+            try:
+                self.consumer.close()
+            except Exception:
+                logging.exception(
+                    "Failed to close the owned assessment consumer."
+                )

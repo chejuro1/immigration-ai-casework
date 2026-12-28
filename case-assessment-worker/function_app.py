@@ -1,4 +1,4 @@
-﻿
+
 import logging
 
 import azure.functions as func
@@ -67,4 +67,11 @@ def process_case_assessment_message(
 
     finally:
         if orchestrator is not None:
-            orchestrator.close()
+            try:
+                orchestrator.close()
+            except Exception:
+                logging.exception(
+                    "Unexpected error while closing the assessment "
+                    "orchestrator. Cleanup failure will not replace "
+                    "the processing result."
+                )
