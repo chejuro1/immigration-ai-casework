@@ -16,6 +16,7 @@ class ApprovalRequestResponse(BaseModel):
 
     id: UUID
     case_id: UUID
+    assessment_event_id: UUID | None
     requested_action: str
     action_payload: str
     justification: str | None

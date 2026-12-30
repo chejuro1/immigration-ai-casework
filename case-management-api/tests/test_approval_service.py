@@ -1,5 +1,4 @@
-
-from types import SimpleNamespace
+﻿from types import SimpleNamespace
 from unittest.mock import Mock
 from uuid import uuid4
 
@@ -36,7 +35,7 @@ def make_service():
 
 
 def test_request_approval_rejects_unauthorized_role(monkeypatch):
-    service, db = make_service()
+    service, _ = make_service()
     user = make_user(roles=["Viewer"])
 
     authorize = Mock()
@@ -59,7 +58,7 @@ def test_request_approval_rejects_unauthorized_role(monkeypatch):
 
 
 def test_request_approval_accepts_agent_role(monkeypatch):
-    service, db = make_service()
+    service, _ = make_service()
     user = make_user(
         user_id="agent-1",
         roles=["ApprovalRequesterAgent"],
@@ -98,7 +97,10 @@ def test_get_approval_not_found():
     service.repository.get_by_id.return_value = None
 
     with pytest.raises(HTTPException) as exc:
-        service.get_approval(uuid4(), make_user(roles=["ApprovalApprover"]))
+        service.get_approval(
+            uuid4(),
+            make_user(roles=["ApprovalApprover"]),
+        )
 
     assert exc.value.status_code == 404
 
@@ -106,12 +108,18 @@ def test_get_approval_not_found():
 def test_decision_requires_approver_role():
     service, _ = make_service()
 
+    # The worker identity has no ApprovalApprover role.
+    worker_user = make_user(
+        user_id="worker-managed-identity",
+        roles=["OutboxPublisher", "CaseAssessmentWorker"],
+    )
+
     with pytest.raises(HTTPException) as exc:
         service.decide_approval(
             uuid4(),
             "Approved",
             "Reviewed",
-            make_user(roles=["CaseWorker"]),
+            worker_user,
         )
 
     assert exc.value.status_code == 403
@@ -170,6 +178,37 @@ def test_already_decided_approval_is_rejected(monkeypatch):
     service.repository.decide_pending.assert_not_called()
 
 
+def test_concurrent_decision_returns_conflict(monkeypatch):
+    service, _ = make_service()
+    approval = make_approval()
+
+    service.repository.get_by_id.return_value = approval
+
+    # Another approver already changed the Pending record.
+    service.repository.decide_pending.return_value = None
+
+    monkeypatch.setattr(
+        approval_module, "authorize_case_access", Mock()
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        service.decide_approval(
+            approval.id,
+            "Approved",
+            "Concurrent decision",
+            make_user(
+                user_id="approver-2",
+                roles=["ApprovalApprover"],
+            ),
+        )
+
+    assert exc.value.status_code == 409
+    assert exc.value.detail == "Approval request was already decided"
+
+    service.repository.decide_pending.assert_called_once()
+    service.repository.get_by_id.assert_called_once_with(approval.id)
+
+
 def test_successful_decision_records_audit_event(monkeypatch):
     service, db = make_service()
     approval = make_approval()
@@ -207,6 +246,48 @@ def test_successful_decision_records_audit_event(monkeypatch):
     assert event.event_type == "APPROVAL_APPROVED"
     assert event.actor == "approver-1"
     assert event.event_data == "Documents reviewed"
+
+    db.commit.assert_called_once()
+    db.refresh.assert_called_once_with(updated)
+
+
+def test_rejected_decision_records_rejection_audit_event(monkeypatch):
+    service, db = make_service()
+    approval = make_approval()
+    updated = SimpleNamespace(status="Rejected")
+
+    service.repository.get_by_id.return_value = approval
+    service.repository.decide_pending.return_value = updated
+
+    monkeypatch.setattr(
+        approval_module, "authorize_case_access", Mock()
+    )
+
+    user = make_user(
+        user_id="approver-1",
+        roles=["ApprovalApprover"],
+    )
+
+    result = service.decide_approval(
+        approval.id,
+        "Rejected",
+        "Insufficient supporting evidence",
+        user,
+    )
+
+    assert result is updated
+
+    event = db.add.call_args.args[0]
+    assert event.event_type == "APPROVAL_REJECTED"
+    assert event.actor == "approver-1"
+    assert event.event_data == "Insufficient supporting evidence"
+
+    service.repository.decide_pending.assert_called_once_with(
+        approval_id=approval.id,
+        decision="Rejected",
+        decided_by="approver-1",
+        decision_comment="Insufficient supporting evidence",
+    )
 
     db.commit.assert_called_once()
     db.refresh.assert_called_once_with(updated)

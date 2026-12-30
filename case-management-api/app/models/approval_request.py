@@ -1,7 +1,15 @@
-import uuid
+﻿import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, String, UnicodeText, Uuid
+from sqlalchemy import (
+    DateTime,
+    ForeignKey,
+    Index,
+    String,
+    UnicodeText,
+    Uuid,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -10,6 +18,15 @@ from app.models.case import utc_now
 
 class ApprovalRequest(Base):
     __tablename__ = "approval_requests"
+
+    __table_args__ = (
+        Index(
+            "uq_approval_requests_assessment_event_id",
+            "assessment_event_id",
+            unique=True,
+            mssql_where=text("assessment_event_id IS NOT NULL"),
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
@@ -22,6 +39,12 @@ class ApprovalRequest(Base):
         ForeignKey("cases.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
+    )
+
+    assessment_event_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("outbox_events.id"),
+        nullable=True,
     )
 
     requested_action: Mapped[str] = mapped_column(
